@@ -16,8 +16,16 @@ extension Notification.Name {
 
 enum DisplaySet: String, CaseIterable, Identifiable, Sendable {
     case systemMonitor = "System Monitor"
+    case agenda = "Clock & Agenda"
+    case virtualDisplay = "Virtual Display"
 
     var id: String { rawValue }
+
+    static let defaultsKey = "displaySet"
+
+    static func saved() -> DisplaySet {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(DisplaySet.init) ?? .systemMonitor
+    }
 }
 
 // MARK: - AppState
@@ -32,7 +40,7 @@ final class AppState {
     var statusMessage = "Disconnected"
 
     // Display
-    var currentSet: DisplaySet = .systemMonitor
+    var currentSet: DisplaySet = .saved()
     var brightness: Int = 5
     var refreshInterval: Double = AppState.savedRefreshInterval()
     var rotateDisplay: Bool = false
@@ -102,6 +110,7 @@ final class AppState {
     /// Called when user changes display set, brightness, or interval
     func applySettings() {
         UserDefaults.standard.set(refreshInterval, forKey: AppState.refreshIntervalKey)
+        UserDefaults.standard.set(currentSet.rawValue, forKey: DisplaySet.defaultsKey)
         engine?.updateSettings(set: currentSet, brightness: brightness, interval: refreshInterval, rotate: rotateDisplay)
     }
 }
@@ -136,6 +145,8 @@ final class DisplayEngine: @unchecked Sendable {
 
     // Renderers
     private let monitorRenderer = MonitorRenderer()
+    private let agendaRenderer = AgendaRenderer()
+    private let mirror = ScreenMirror()
 
     init(statusCallback: @escaping @Sendable (EngineStatus) -> Void) {
         self.statusCallback = statusCallback
@@ -233,59 +244,86 @@ final class DisplayEngine: @unchecked Sendable {
         // Render cadence (user "Refresh" setting) is decoupled from send cadence:
         // render + JPEG-encode only every `interval`, and re-send the cached JPEG on
         // every 0.5s tick in between. Cuts CG/JPEG work without risking a blank LCD.
+        // The virtual display ticks faster, but sends only new pictures plus the keep-alive.
         var cachedJPEG: Data?
+        var lastSend = DispatchTime(uptimeNanoseconds: 0)
+        var lastMirrorFrame: Int?
         var lastRender = DispatchTime(uptimeNanoseconds: 0)
         var lastSettings: (DisplaySet, Int, Bool)?
 
         var nextDeadline = DispatchTime.now()
         let sendNanos = UInt64(Self.sendInterval * 1_000_000_000)
+        defer { mirror.stop(); agendaRenderer.stop() }
 
         while running {
+            let set = currentSet
+            let mirroring = set == .virtualDisplay
+            if mirroring {
+                mirror.start(width: info.width, height: info.height)
+            } else {
+                mirror.stop()
+            }
+            if set == .agenda { agendaRenderer.start() } else { agendaRenderer.stop() }
+
             // Schedule next frame deadline BEFORE work starts
-            nextDeadline = nextDeadline + .nanoseconds(Int(sendNanos))
+            let tickNanos = mirroring ? 1_000_000_000 / ScreenMirror.framesPerSecond : Int(sendNanos)
+            nextDeadline = nextDeadline + .nanoseconds(tickNanos)
 
             // autoreleasepool forces CG raster data / CGImage release each frame
             // Without this, Core Graphics caches hundreds of 3.6MB images → GB leak
             autoreleasepool {
-                let set = currentSet
                 let bright = brightness
                 let rotate = rotateDisplay
-                let renderNanos = UInt64(max(interval, Self.sendInterval) * 1_000_000_000)
+                // The agenda shows seconds, so it draws on every tick to not skip any.
+                let renderNanos = set == .agenda
+                    ? 0 : UInt64(max(interval, Self.sendInterval) * 1_000_000_000)
 
                 // Re-render when the interval elapsed, nothing is cached yet, or a
                 // visual setting changed (so brightness/rotate apply immediately).
                 let now = DispatchTime.now()
                 let settingsChanged = lastSettings.map { $0 != (set, bright, rotate) } ?? true
-                let due = now.uptimeNanoseconds &- lastRender.uptimeNanoseconds >= renderNanos
+                let mirrored = mirroring ? mirror.latest : nil
+                let due = mirrored.map { $0.number != lastMirrorFrame }
+                    ?? (now.uptimeNanoseconds &- lastRender.uptimeNanoseconds >= renderNanos)
+                var sendDue = !mirroring
+                    || now.uptimeNanoseconds &- lastSend.uptimeNanoseconds >= sendNanos
                 if cachedJPEG == nil || settingsChanged || due {
                     let fresh: Data?
-                    switch set {
-                    case .systemMonitor:
+                    if let mirrored {
+                        // No brightness boost: it is tuned for the dark dashboard and
+                        // would wash out normal windows.
+                        fresh = JPEGEncoder.encode(mirrored.image, rotate: rotate)
+                    } else if set == .agenda {
+                        fresh = agendaRenderer.render(rotate180: !rotate)
+                            .flatMap { JPEGEncoder.encode($0, rotate: true) }
+                    } else if let image = monitorRenderer.render(rotate180: !rotate) {
+                        // Dashboard, also shown while the virtual display is unavailable.
                         // The 180° turn is applied while drawing, so the encoder gets a
                         // frame already in device orientation (no second full-frame copy).
-                        if let image = monitorRenderer.render(rotate180: !rotate) {
-                            fresh = JPEGEncoder.encode(image, brightness: bright, rotate: true)
-                        } else {
-                            fresh = nil
-                        }
+                        fresh = JPEGEncoder.encode(image, brightness: bright, rotate: true)
+                    } else {
+                        fresh = nil
                     }
                     if let fresh {
                         cachedJPEG = fresh
                         lastRender = now
                         lastSettings = (set, bright, rotate)
+                        lastMirrorFrame = mirrored?.number
+                        sendDue = true
                     }
                 }
 
-                if let jpeg = cachedJPEG {
+                if sendDue, let jpeg = cachedJPEG {
                     do {
                         try LYProtocol.sendFrame(device: device, jpegData: jpeg)
+                        lastSend = now
                         frameCount += 1
                         lastFrameSize = jpeg.count
                         if frameCount == 1 {
                             log("[OK] Active! ~\(jpeg.count / 1024)KB/frame, render every \(max(interval, Self.sendInterval))s, send every \(Self.sendInterval)s")
                         }
                         postStatus(connected: true, deviceInfo: nil,
-                                   message: "Active")
+                                   message: mirroring ? mirror.problem ?? "Active" : "Active")
                     } catch {
                         log("[ERROR] Frame send failed: \(error)")
                         running = false

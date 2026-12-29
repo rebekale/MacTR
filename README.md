@@ -72,6 +72,28 @@ swift build -c release
 
 Runs as a menu bar app. Click the display icon to see connection status, open Settings, or quit.
 
+### Clock & Agenda
+
+Shows a large clock, your next appointments, open tasks and a timeline of today.
+
+1. In MacTR, open Settings › Display and set Active Set to **Clock & Agenda**
+2. Allow Calendars and Reminders when macOS asks
+3. For the weather, set your latitude and longitude, then restart MacTR: `defaults write com.beret21.MacTR weatherPlace "40.7,-74.0"` (use `MacTR` in place of `com.beret21.MacTR` when running from `swift build`)
+
+It reads the macOS Calendar and Reminders apps. To see a Google or Exchange calendar, add the account in System Settings › Internet Accounts.
+
+The background follows the time of day and the weather outside: clouds, temperature, humidity, rain, snow and wind. Weather data by [Open-Meteo.com](https://open-meteo.com/), and in the US rain also comes from NOAA radar. Both receive that place rounded to about 1 km.
+
+### Virtual Display
+
+Shows a virtual monitor on the LCD, so you can drag any window onto it.
+
+1. In [BetterDisplay](https://github.com/waydabber/BetterDisplay), create a virtual display with the panel's resolution (1920 x 480)
+2. In MacTR, open Settings › Display and set Active Set to **Virtual Display**
+3. Allow Screen Recording when macOS asks, then restart MacTR
+
+MacTR picks the first display with the panel's shape. The dashboard shows while there is none.
+
 ### CLI Mode
 
 ```bash

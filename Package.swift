@@ -37,6 +37,10 @@ let package = Package(
             ],
             linkerSettings: [
                 .unsafeFlags(["-L/opt/homebrew/lib"]),
+                // macOS kills a program that asks for Calendar access without saying why.
+                // The .app bundle has this in Info.plist; a plain `swift build` needs it embedded.
+                .unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist",
+                              "-Xlinker", "\(Context.packageDirectory)/Sources/MacTR/Resources/UsageDescriptions.plist"]),
                 .linkedLibrary("usb-1.0"),
             ]
         ),

@@ -58,17 +58,27 @@ struct MacTREntry {
 
         // Snapshot mode: render one frame and save as PNG
         // Usage: --snapshot path.png [--cores N] [--rotated]  (--rotated = device orientation)
+        //        --snapshot path.png --agenda [hour] [--weather 4,90,6,100,40]  (sample data)
         if CommandLine.arguments.contains("--snapshot") {
+            let agenda = CommandLine.arguments.contains("--agenda")
             let renderer = MonitorRenderer()
             let simCores = parseFlag(CommandLine.arguments, flag: "--cores")
 
             // Prime metrics collection (required for real data render)
-            renderer.startMetrics()
-            Thread.sleep(forTimeInterval: 0.5)
-            for _ in 0..<30 { _ = renderer.render(rotate180: false); Thread.sleep(forTimeInterval: 0.1) }
+            if !agenda {
+                renderer.startMetrics()
+                Thread.sleep(forTimeInterval: 0.5)
+                for _ in 0..<30 { _ = renderer.render(rotate180: false); Thread.sleep(forTimeInterval: 0.1) }
+            }
 
             let image: CGImage?
-            if let cores = simCores {
+            if agenda {
+                let args = CommandLine.arguments
+                let sky = args.firstIndex(of: "--weather").flatMap { args.dropFirst($0 + 1).first } ?? ""
+                image = AgendaRenderer().renderSample(
+                    hour: parseFlag(args, flag: "--agenda") ?? 10,
+                    sky: sky.split(separator: ",").compactMap { Double($0) })
+            } else if let cores = simCores {
                 log("[Snapshot] Simulating \(cores) cores")
                 image = renderer.renderSimulated(coreCount: cores)
             } else {
