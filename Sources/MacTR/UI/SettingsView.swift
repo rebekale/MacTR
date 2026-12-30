@@ -77,6 +77,18 @@ struct SettingsView: View {
                 }
             }
 
+            Section("Calendars") {
+                Button("Add Google Calendar...") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                Text("Opens Internet Accounts. Add your Google account there and turn on Calendars. "
+                     + "Its events then appear on the Clock & Agenda screen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Brightness") {
                 HStack {
                     Slider(value: brightnessBinding, in: 1...10, step: 1) {
@@ -95,14 +107,14 @@ struct SettingsView: View {
             }
 
             Section("Disk") {
-                Picker("외장 디스크", selection: $diskUUID) {
-                    Text("표시 안 함").tag("")
+                Picker("External disk", selection: $diskUUID) {
+                    Text("Don't show").tag("")
                     ForEach(diskVolumes.filter { !$0.isRoot }) { vol in
                         Text(diskLabel(vol)).tag(vol.uuid)
                     }
                     // Chosen drive is unplugged: keep it selectable so the choice survives.
                     if !diskUUID.isEmpty, !diskVolumes.contains(where: { $0.uuid == diskUUID }) {
-                        Text("\(DiskSelection.selectedName) (연결 안 됨)").tag(diskUUID)
+                        Text("\(DiskSelection.selectedName) (not connected)").tag(diskUUID)
                     }
                 }
                 .onChange(of: diskUUID) { _, newValue in
@@ -112,9 +124,9 @@ struct SettingsView: View {
                         DiskSelection.select(vol)
                     }
                 }
-                Text("내장 디스크는 항상 표시합니다. 외장 디스크를 고르면 DISK 패널에 "
-                     + "두 디스크가 위아래로 함께 나옵니다. 연결이 끊기면 'Not connected'로 "
-                     + "표시하고, I/O 그래프는 모든 드라이브의 합계입니다.")
+                Text("The internal disk is always shown. If you choose an external disk, the DISK panel "
+                     + "shows both, one above the other. If it is unplugged, the panel says 'Not connected'. "
+                     + "The I/O graph is the total for all drives.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

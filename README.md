@@ -88,7 +88,7 @@ Shows a large clock, your next appointments, open tasks and a timeline of today.
 2. Allow Calendars and Reminders when macOS asks
 3. For the weather, set your latitude and longitude, then restart MacTR: `defaults write com.beret21.MacTR weatherPlace "40.7,-74.0"` (use `MacTR` in place of `com.beret21.MacTR` when running from `swift build`)
 
-It reads the macOS Calendar and Reminders apps. To see a Google or Exchange calendar, add the account in System Settings › Internet Accounts.
+It reads the macOS Calendar and Reminders apps. To see a Google or Exchange calendar, add the account in System Settings › Internet Accounts (Settings › Display › **Add Google Calendar...** opens it). If a shared Google calendar is missing, tick it at <https://calendar.google.com/calendar/syncselect>.
 
 The background follows the time of day and the weather outside: clouds, temperature, humidity, rain, snow and wind. Weather data by [Open-Meteo.com](https://open-meteo.com/), and in the US rain also comes from NOAA radar. Both receive that place rounded to about 1 km.
 
