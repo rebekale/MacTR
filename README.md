@@ -62,6 +62,14 @@ swift build -c release
 .build/release/MacTR
 ```
 
+### Make an installer
+
+```bash
+scripts/make-installer.sh
+```
+
+Writes `dist/MacTR-x.y.z.pkg`, which puts MacTR in Applications with libusb included. It needs Developer ID Application and Developer ID Installer certificates. The package is not notarized, so other Macs will block it until you notarize it. This version does not update itself.
+
 ## Usage
 
 ### GUI Mode (default)

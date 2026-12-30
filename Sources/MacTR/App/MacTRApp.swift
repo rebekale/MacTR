@@ -115,10 +115,10 @@ final class StatusBarController: NSObject, NSApplicationDelegate, NSMenuDelegate
     private let appState = AppState()
     private var menu: NSMenu!
 
-    // Sparkle auto-updater. Outside an .app bundle it cannot update anything and shows
-    // an error at every launch, so it stays off there and its menu item is disabled.
+    // Sparkle auto-updater. Without an update feed (a plain `swift build`, or the package from
+    // scripts/make-installer.sh) it stays off and its menu item is disabled.
     private let updaterController = SPUStandardUpdaterController(
-        startingUpdater: Bundle.main.bundleIdentifier != nil, updaterDelegate: nil, userDriverDelegate: nil)
+        startingUpdater: Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil, updaterDelegate: nil, userDriverDelegate: nil)
 
     // Menu items that need updating
     private var statusMenuItem: NSMenuItem!
